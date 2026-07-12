@@ -124,6 +124,108 @@ struct
                  patterns
              end)
           ["banana", "mississippi", "aaaa", "abcabc"]
+      val () = section "Suffixarray: properties (sml-check, seed 0wx1)"
+      val seed : Check.seed = 0wx1
+
+      (* Small alphabet so collisions/repeats (the interesting case for
+         suffix sorting) show up often; strings stay short so the naive
+         O(n^2 log n) references above stay fast. *)
+      val genChar = Check.elements [#"a", #"b", #"c"]
+      val genString = Check.map String.implode (Check.listOf genChar)
+      val genPattern = Check.map String.implode (Check.listOf genChar)
+      fun showStr s = "\"" ^ s ^ "\""
+      fun showStr2 (s, p) = "s=\"" ^ s ^ "\" pat=\"" ^ p ^ "\""
+
+      (* common-prefix length of the suffixes of `s` starting at i and j,
+         computed directly (independent of the library's own machinery). *)
+      fun cpl (s, i, j) =
+        let
+          val n = String.size s
+          fun go k =
+            if i + k >= n orelse j + k >= n then k
+            else if String.sub (s, i + k) = String.sub (s, j + k) then go (k + 1)
+            else k
+        in
+          go 0
+        end
+
+      (* build matches the naive suffix sort. *)
+      val () =
+        Harness.check "prop: build matches naive suffix sort"
+          (case Check.quickCheck
+                  (Check.forAll genString showStr (fn s => SX.build s = naiveSA s)) of
+               Check.Passed _ => true
+             | Check.Failed _ => false)
+
+      (* build s is a permutation of 0..size s - 1: right length, and every
+         index in range is present. *)
+      val () =
+        Harness.check "prop: build is a permutation of 0..size s - 1"
+          (case Check.quickCheck
+                  (Check.forAll genString showStr
+                     (fn s =>
+                        let
+                          val sa = SX.build s
+                          val n = String.size s
+                        in
+                          List.length sa = n
+                          andalso List.all (fn i => List.exists (fn x => x = i) sa)
+                                           (List.tabulate (n, fn i => i))
+                        end)) of
+               Check.Passed _ => true
+             | Check.Failed _ => false)
+
+      (* locate matches a naive manual substring search. *)
+      val () =
+        Harness.check "prop: locate matches naive substring search"
+          (case Check.quickCheck
+                  (Check.forAll (Check.tuple2 (genString, genPattern)) showStr2
+                     (fn (s, p) => SX.locate (SX.index s) p = naiveLocate s p)) of
+               Check.Passed _ => true
+             | Check.Failed _ => false)
+
+      (* ibwt inverts bwt for arbitrary strings, not just the fixed corpus. *)
+      val () =
+        Harness.check "prop: ibwt inverts bwt"
+          (case Check.quickCheck
+                  (Check.forAll genString showStr (fn s => SX.ibwt (SX.bwt s) = s)) of
+               Check.Passed _ => true
+             | Check.Failed _ => false)
+
+      (* count always equals the length of locate's result. *)
+      val () =
+        Harness.check "prop: count equals length of locate"
+          (case Check.quickCheck
+                  (Check.forAll (Check.tuple2 (genString, genPattern)) showStr2
+                     (fn (s, p) =>
+                        let val idx = SX.index s
+                        in SX.count idx p = List.length (SX.locate idx p) end)) of
+               Check.Passed _ => true
+             | Check.Failed _ => false)
+
+      (* lcp[i] (i>0) is exactly the common-prefix length of the suffixes at
+         SA positions i-1 and i, computed independently via `cpl`. *)
+      val () =
+        Harness.check "prop: lcp[i] matches an independent common-prefix length"
+          (case Check.quickCheck
+                  (Check.forAll genString showStr
+                     (fn s =>
+                        let
+                          val sa = SX.build s
+                          val ls = SX.lcp s
+                          val n = String.size s
+                        in
+                          n = 0 orelse
+                          (List.length ls = n
+                           andalso List.nth (ls, 0) = 0
+                           andalso List.all
+                                     (fn k =>
+                                        List.nth (ls, k) =
+                                        cpl (s, List.nth (sa, k - 1), List.nth (sa, k)))
+                                     (List.tabulate (n - 1, fn i => i + 1)))
+                        end)) of
+               Check.Passed _ => true
+             | Check.Failed _ => false)
     in
       Harness.run ()
     end
