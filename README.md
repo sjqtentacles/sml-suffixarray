@@ -31,6 +31,9 @@ project's design rules.
 
 ```sml
 structure Suffixarray : sig
+  exception Sentinel                       (* bwt input contains a NUL *)
+  exception NotBwt                         (* ibwt input is not a transform *)
+
   val build : string -> int list           (* suffix start indices, sorted *)
   val lcp   : string -> int list           (* Kasai LCP, aligned to SA order *)
   val bwt   : string -> string             (* BWT with NUL sentinel (length |s|+1) *)
@@ -47,7 +50,10 @@ end
 ```
 
 The BWT appends the sentinel byte `\000`, assumed smaller than every input
-byte and absent from the input; `ibwt (bwt s) = s` for any such `s`. `locate`
+byte and absent from the input; `ibwt (bwt s) = s` for any such `s`. `bwt`
+raises `Sentinel` if the input contains a NUL, and `ibwt` raises `NotBwt` on a
+non-empty string that is not the transform of anything (`ibwt ""` is `""`).
+`locate`
 returns positions in ascending positional order; the empty pattern matches at
 every position `0..|text|-1`.
 
@@ -122,14 +128,14 @@ examples/
   demo.sml          SA + LCP + BWT + locate walkthrough
 test/
   harness.sml       shared assertion harness
-  test.sml          banana reference vectors + naive cross-checks (113 checks)
+  test.sml          banana reference vectors + naive cross-checks (127 checks)
   entry.sml / main.sml
 tools/polybuild     Poly/ML build wrapper
 ```
 
 ## Tests
 
-113 deterministic checks. Reference vectors on `"banana"`: suffix array
+127 deterministic checks. Reference vectors on `"banana"`: suffix array
 `[5,3,1,0,4,2]`, Kasai LCP `[0,1,3,0,0,2]`, BWT `annb<NUL>aa` round-tripping
 through `ibwt`, and `locate "ana" = [1,3]`; plus `mississippi` location of
 `"issi"`/`"ssi"`/`"i"`/`"s"`. The suffix array is cross-checked against a

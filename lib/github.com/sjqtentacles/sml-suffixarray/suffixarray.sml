@@ -104,8 +104,14 @@ struct
   (* ---------------------------------------------------------------- *)
   (* Burrows-Wheeler transform (NUL sentinel) and its inverse.         *)
   (* ---------------------------------------------------------------- *)
+  exception Sentinel
+  exception NotBwt
+
+  fun isNul c = c = #"\000"
+
   fun bwt s =
     let
+      val () = if CharVector.exists isNul s then raise Sentinel else ()
       val s' = s ^ "\000"
       val m = String.size s'
       val sa = build s'
@@ -116,8 +122,10 @@ struct
   fun ibwt l =
     let
       val m = String.size l
+      val nuls = CharVector.foldl (fn (c, k) => if isNul c then k + 1 else k) 0 l
     in
       if m = 0 then ""
+      else if nuls <> 1 then raise NotBwt
       else
         let
           val la = Array.tabulate (m, fn i => String.sub (l, i))
@@ -129,8 +137,11 @@ struct
                             EQUAL => Int.compare (a, b) | o' => o')
                        (List.tabulate (m, fn i => i)))
           val buf = Array.array (m, #"\000")
+          (* `l` is a transform iff the walk from row 0 is one cycle through
+             all m rows, i.e. first comes back to row 0 after m steps *)
           fun walk (k, row) =
             if k >= m then ()
+            else if k > 0 andalso row = 0 then raise NotBwt
             else
               let val row' = Array.sub (t, row)
               in Array.update (buf, k, Array.sub (la, row')); walk (k + 1, row') end
