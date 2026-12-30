@@ -226,6 +226,29 @@ struct
                         end)) of
                Check.Passed _ => true
              | Check.Failed _ => false)
+
+      val () = section "bwt / ibwt: input checks"
+      fun raisesSentinel s = (ignore (SX.bwt s); false) handle SX.Sentinel => true | _ => false
+      fun raisesNotBwt s = (ignore (SX.ibwt s); false) handle SX.NotBwt => true | _ => false
+      val () = check "bwt rejects a NUL anywhere in the input"
+                 (List.all raisesSentinel ["a\000", "\000a", "\000", "a\000b"])
+      val () = checkString "bwt \"\" is the sentinel alone" ("\000", SX.bwt "")
+      val () = checkString "ibwt \"\" is \"\"" ("", SX.ibwt "")
+      val () = checkString "round-trip with byte 1 and byte 255"
+                 ("\255\001a\001", SX.ibwt (SX.bwt "\255\001a\001"))
+      val () = check "ibwt rejects a string with no sentinel" (raisesNotBwt "annb")
+      val () = check "ibwt rejects two sentinels" (raisesNotBwt "a\000\000")
+      val () = check "ibwt rejects one sentinel but no full cycle" (raisesNotBwt "\000ab")
+      (* over all strings of length 1..5 on {NUL,a,b}: accepted <=> an image of bwt *)
+      fun strings 0 = [""]
+        | strings k = List.concat (List.map (fn s => ["\000" ^ s, "a" ^ s, "b" ^ s])
+                                            (strings (k - 1)))
+      val inputs = List.concat (List.map strings [1, 2, 3, 4, 5])
+      val images = List.mapPartial (fn s => SOME (SX.bwt s) handle SX.Sentinel => NONE)
+                                   ("" :: inputs)
+      val () = check "ibwt accepts exactly the images of bwt"
+                 (List.all (fn l => raisesNotBwt l
+                                    <> List.exists (fn x => x = l) images) inputs)
     in
       Harness.run ()
     end

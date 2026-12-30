@@ -16,7 +16,9 @@
    The Burrows-Wheeler transform appends a sentinel byte NUL (`\000`), assumed
    to be smaller than every input byte and absent from the input. `bwt s` is
    the last column of the sorted rotations of `s ^ "\000"` (length |s|+1);
-   `ibwt` recovers the original `s` (without the sentinel). *)
+   `ibwt` recovers the original `s` (without the sentinel). Both check their
+   input: a NUL in `s` raises `Sentinel`, and a string that is not the
+   transform of any `s` raises `NotBwt`. *)
 
 signature SUFFIXARRAY =
 sig
@@ -29,9 +31,14 @@ sig
      at suffix-array positions i-1 and i. e.g. lcp "banana" = [0,1,3,0,0,2]. *)
   val lcp : string -> int list
 
-  (* Burrows-Wheeler transform with an appended NUL sentinel (length |s|+1). *)
+  exception Sentinel   (* `bwt` input contains the sentinel byte NUL *)
+  exception NotBwt     (* `ibwt` input is not the output of `bwt` *)
+
+  (* Burrows-Wheeler transform with an appended NUL sentinel (length |s|+1).
+     Raises `Sentinel` if the input contains a NUL. *)
   val bwt : string -> string
-  (* Inverse BWT: recovers the original string (sentinel removed). *)
+  (* Inverse BWT: recovers the original string (sentinel removed). Raises
+     `NotBwt` on a non-empty string that `bwt` cannot return; `ibwt ""` is "". *)
   val ibwt : string -> string
 
   (* A precomputed suffix-array index supporting substring queries. *)
